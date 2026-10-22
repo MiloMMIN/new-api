@@ -178,16 +178,11 @@ func TestRootUserCanDirectlyDeleteWithoutProof(t *testing.T) {
 	require.NoError(t, model.DB.AutoMigrate(&model.ExternalIdentityClaim{}, &model.Token{}))
 	params := gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}
 	response := adminUserRequest(http.MethodDelete, "/api/user/:id", "", "", identity, common.RoleRootUser, params, DeleteUser)
-	t.Logf("DEBUG status=%d body=%s", response.Code, response.Body.String())
 	var result securityEnrollmentResponse
 	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
 	assert.Equal(t, http.StatusOK, response.Code)
 	assert.True(t, result.Success)
 	_, err := model.GetUserById(target.Id, true)
-	t.Logf("DEBUG after-delete err=%v", err)
-	var count int64
-	require.NoError(t, model.DB.Unscoped().Model(&model.User{}).Where("id = ?", target.Id).Count(&count).Error)
-	t.Logf("DEBUG rows remaining=%d", count)
 	assert.Error(t, err)
 }
 
@@ -271,13 +266,16 @@ func TestAdminUserProofIsBoundToTargetAndActionAndConsumedOnce(t *testing.T) {
 		name, body, code string
 		params           gin.Params
 		handler          gin.HandlerFunc
+		role             int
 	}{
-		{"different action", fmt.Sprintf(`{"id":%d,"action":"enable"}`, target.Id), "SECURITY_PROOF_CONTEXT_MISMATCH", nil, ManageUser},
-		{"different user", fmt.Sprintf(`{"id":%d,"action":"disable"}`, other.Id), "SECURITY_PROOF_CONTEXT_MISMATCH", nil, ManageUser},
-		{"different scope", "", "SECURITY_PROOF_SCOPE_MISMATCH", gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}, DeleteUser},
+		{"different action", fmt.Sprintf(`{"id":%d,"action":"enable"}`, target.Id), "SECURITY_PROOF_CONTEXT_MISMATCH", nil, ManageUser, common.RoleRootUser},
+		{"different user", fmt.Sprintf(`{"id":%d,"action":"disable"}`, other.Id), "SECURITY_PROOF_CONTEXT_MISMATCH", nil, ManageUser, common.RoleRootUser},
+		// Root bypasses the delete proof entirely, so the cross-scope check is
+		// exercised with an administrator operator instead.
+		{"different scope", "", "SECURITY_PROOF_SCOPE_MISMATCH", gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}, DeleteUser, common.RoleAdminUser},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			response := adminUserRequest(http.MethodPost, "/api/user/manage", test.body, proof, identity, common.RoleRootUser, test.params, test.handler)
+			response := adminUserRequest(http.MethodPost, "/api/user/manage", test.body, proof, identity, test.role, test.params, test.handler)
 			var result securityEnrollmentResponse
 			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
 			assert.Equal(t, http.StatusForbidden, response.Code)
