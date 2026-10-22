@@ -949,19 +949,26 @@ func DeleteUser(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
 		return
 	}
-	authorization := requireAdminUserProof(c, service.VerificationScopeAdminUserDelete, service.AdminUserContext{UserID: originUser.Id})
-	if authorization == nil {
-		return
+	var authorization *model.AuthFlowAuthorization
+	if myRole != common.RoleRootUser {
+		authorization = requireAdminUserProof(c, service.VerificationScopeAdminUserDelete, service.AdminUserContext{UserID: originUser.Id})
+		if authorization == nil {
+			return
+		}
 	}
 	revokedAccessTokens, err := model.HardDeleteUserById(id)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
+	verificationMethod := "root_bypass"
+	if authorization != nil {
+		verificationMethod = authorization.Method
+	}
 	recordManageAuditFor(c, originUser.Id, "user.delete", map[string]any{
 		"username":              originUser.Username,
 		"id":                    originUser.Id,
-		"verification_method":   authorization.Method,
+		"verification_method":   verificationMethod,
 		"revoked_access_tokens": revokedAccessTokens,
 	})
 	c.JSON(http.StatusOK, gin.H{
@@ -1137,9 +1144,12 @@ func ManageUser(c *gin.Context) {
 			common.ApiErrorI18n(c, i18n.MsgUserCannotDeleteRootUser)
 			return
 		}
-		authorization := requireAdminUserProof(c, service.VerificationScopeAdminUserDelete, service.AdminUserContext{UserID: user.Id})
-		if authorization == nil {
-			return
+		var authorization *model.AuthFlowAuthorization
+		if myRole != common.RoleRootUser {
+			authorization = requireAdminUserProof(c, service.VerificationScopeAdminUserDelete, service.AdminUserContext{UserID: user.Id})
+			if authorization == nil {
+				return
+			}
 		}
 		revokedAccessTokens, err := user.Delete()
 		if err != nil {
@@ -1154,11 +1164,15 @@ func ManageUser(c *gin.Context) {
 		if err := model.InvalidateUserTokensCache(user.Id); err != nil {
 			common.SysLog(fmt.Sprintf("failed to invalidate tokens cache for user %d: %s", user.Id, err.Error()))
 		}
+		verificationMethod := "root_bypass"
+		if authorization != nil {
+			verificationMethod = authorization.Method
+		}
 		recordManageAuditFor(c, user.Id, "user.manage", map[string]any{
 			"action":                req.Action,
 			"username":              user.Username,
 			"id":                    user.Id,
-			"verification_method":   authorization.Method,
+			"verification_method":   verificationMethod,
 			"revoked_access_tokens": revokedAccessTokens,
 		})
 		c.JSON(http.StatusOK, gin.H{

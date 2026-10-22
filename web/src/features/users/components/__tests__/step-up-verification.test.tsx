@@ -24,7 +24,7 @@ import { useEffect } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
-
+import { useAuthStore } from '@/stores/auth-store'
 import type { User } from '../../types'
 import { DataTableRowActions } from '../data-table-row-actions'
 import { UsersDeleteDialog } from '../users-delete-dialog'
@@ -141,6 +141,35 @@ it('deleting a user sends the request only with a single-use proof for that user
     }),
     expect.anything()
   )
+})
+
+it('deleting a user by root user bypasses verification ceremony', async () => {
+  useAuthStore.getState().auth.setUser({ id: 1, username: 'root', role: 100 })
+  const post = vi.spyOn(api, 'post')
+  const del = vi
+    .spyOn(api, 'delete')
+    .mockResolvedValue({ data: { success: true } })
+  renderInProvider(
+    <>
+      <OpenDeleteDialog />
+      <UsersDeleteDialog />
+    </>
+  )
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(del).toHaveBeenCalledWith(
+      '/api/user/2/',
+      expect.not.objectContaining({
+        headers: expect.objectContaining({ 'X-Security-Proof': expect.anything() }),
+      })
+    )
+  )
+  expect(post).not.toHaveBeenCalledWith(
+    '/api/verify',
+    expect.anything(),
+    expect.anything()
+  )
+  useAuthStore.getState().auth.reset()
 })
 
 it('cancelling verification leaves the user untouched and returns to the confirmation', async () => {

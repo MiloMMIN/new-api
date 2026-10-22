@@ -136,7 +136,7 @@ export async function updateUser(
  */
 export async function deleteUser(
   id: number,
-  proofToken: string
+  proofToken?: string
 ): Promise<ApiResponse> {
   const res = await api.delete(
     `/api/user/${id}/`,

@@ -176,7 +176,7 @@ func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 			if test.params != nil {
 				params = test.params(target)
 			}
-			response := adminUserRequest(test.method, test.path, body, "", identity, common.RoleRootUser, params, test.handler)
+			response := adminUserRequest(test.method, test.path, body, "", identity, common.RoleAdminUser, params, test.handler)
 			var result securityEnrollmentResponse
 			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
 			assert.Equal(t, http.StatusForbidden, response.Code)
@@ -187,6 +187,18 @@ func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 			assert.Zero(t, flows)
 		})
 	}
+}
+
+func TestRootUserCanDirectlyDeleteWithoutProof(t *testing.T) {
+	_, identity, target := setupAdminUserTest(t)
+	params := gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}
+	response := adminUserRequest(http.MethodDelete, "/api/user/:id", "", "", identity, common.RoleRootUser, params, DeleteUser)
+	var result securityEnrollmentResponse
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+	assert.Equal(t, http.StatusOK, response.Code)
+	assert.True(t, result.Success)
+	_, err := model.GetUserById(target.Id, true)
+	assert.Error(t, err)
 }
 
 // An administrator (not root) exercises the routine paths without touching the
