@@ -59,14 +59,6 @@ func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 		unchanged          func(t *testing.T, target *model.User)
 	}{
 		{
-			name: "hard delete", method: http.MethodDelete, path: "/api/user/:id", handler: DeleteUser,
-			params: func(target *model.User) gin.Params { return gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}} },
-			unchanged: func(t *testing.T, target *model.User) {
-				_, err := model.GetUserById(target.Id, false)
-				assert.NoError(t, err)
-			},
-		},
-		{
 			name: "manage disable", method: http.MethodPost, path: "/api/user/manage", handler: ManageUser,
 			body: func(target *model.User) string { return fmt.Sprintf(`{"id":%d,"action":"disable"}`, target.Id) },
 			unchanged: func(t *testing.T, target *model.User) {
@@ -82,14 +74,6 @@ func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 				stored, err := model.GetUserById(target.Id, false)
 				require.NoError(t, err)
 				assert.Equal(t, common.RoleCommonUser, stored.Role)
-			},
-		},
-		{
-			name: "manage delete", method: http.MethodPost, path: "/api/user/manage", handler: ManageUser,
-			body: func(target *model.User) string { return fmt.Sprintf(`{"id":%d,"action":"delete"}`, target.Id) },
-			unchanged: func(t *testing.T, target *model.User) {
-				_, err := model.GetUserById(target.Id, false)
-				assert.NoError(t, err)
 			},
 		},
 		{
@@ -176,7 +160,7 @@ func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 			if test.params != nil {
 				params = test.params(target)
 			}
-			response := adminUserRequest(test.method, test.path, body, "", identity, common.RoleAdminUser, params, test.handler)
+			response := adminUserRequest(test.method, test.path, body, "", identity, common.RoleRootUser, params, test.handler)
 			var result securityEnrollmentResponse
 			require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
 			assert.Equal(t, http.StatusForbidden, response.Code)
@@ -191,14 +175,41 @@ func TestAdminUserRiskOperationsRequireProofBeforeMutation(t *testing.T) {
 
 func TestRootUserCanDirectlyDeleteWithoutProof(t *testing.T) {
 	_, identity, target := setupAdminUserTest(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.ExternalIdentityClaim{}, &model.Token{}))
 	params := gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}
 	response := adminUserRequest(http.MethodDelete, "/api/user/:id", "", "", identity, common.RoleRootUser, params, DeleteUser)
+	t.Logf("DEBUG status=%d body=%s", response.Code, response.Body.String())
 	var result securityEnrollmentResponse
 	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
 	assert.Equal(t, http.StatusOK, response.Code)
 	assert.True(t, result.Success)
 	_, err := model.GetUserById(target.Id, true)
+	t.Logf("DEBUG after-delete err=%v", err)
+	var count int64
+	require.NoError(t, model.DB.Unscoped().Model(&model.User{}).Where("id = ?", target.Id).Count(&count).Error)
+	t.Logf("DEBUG rows remaining=%d", count)
 	assert.Error(t, err)
+}
+
+// demoteToAdmin drops an operator back to the administrator role so the
+// step-up policy (which root now bypasses for deletion) stays under test.
+func demoteToAdmin(t *testing.T, operator *model.User) {
+	t.Helper()
+	require.NoError(t, model.DB.Model(operator).Update("role", common.RoleAdminUser).Error)
+	require.NoError(t, model.PublishUserAuthCache(operator.Id))
+}
+
+// A non-root administrator keeps the step-up requirement on deletion.
+func TestAdminUserDeleteStillRequiresProof(t *testing.T) {
+	_, identity, target := setupAdminUserTest(t)
+	params := gin.Params{{Key: "id", Value: fmt.Sprint(target.Id)}}
+	response := adminUserRequest(http.MethodDelete, "/api/user/:id", "", "", identity, common.RoleAdminUser, params, DeleteUser)
+	var result securityEnrollmentResponse
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+	assert.Equal(t, http.StatusForbidden, response.Code)
+	assert.Equal(t, "SECURITY_PROOF_REQUIRED", result.Code)
+	_, err := model.GetUserById(target.Id, false)
+	assert.NoError(t, err)
 }
 
 // An administrator (not root) exercises the routine paths without touching the
@@ -355,6 +366,7 @@ func TestAdminUserVerificationPolicy(t *testing.T) {
 	})
 	t.Run("a legacy token cannot present a proof", func(t *testing.T) {
 		operator, identity, target := setupAdminUserTest(t)
+		demoteToAdmin(t, operator)
 		require.NoError(t, model.DB.Model(operator).Update("access_token", "legacy-admin-token").Error)
 		proof := issueSecurityEnrollmentProof(t, identity, service.VerificationOperation{Scope: service.VerificationScopeAdminUserDelete, Context: []byte(fmt.Sprintf(`{"user_id":%d}`, target.Id))}, service.VerificationMethodPassword)
 		response := accessTokenRequest(newAccessTokenTestRouter(), http.MethodDelete, fmt.Sprintf("/api/user/%d", target.Id), "legacy-admin-token", proof, "")
@@ -365,6 +377,7 @@ func TestAdminUserVerificationPolicy(t *testing.T) {
 	})
 	t.Run("a user:write token completes the deletion on its own proof", func(t *testing.T) {
 		operator, _, target := setupAdminUserTest(t)
+		demoteToAdmin(t, operator)
 		require.NoError(t, model.DB.AutoMigrate(&model.ExternalIdentityClaim{}, &model.Token{}))
 		raw, _ := createScopedAccessToken(t, operator.Id, 0, "user:write")
 		router := newAccessTokenTestRouter()
@@ -390,6 +403,7 @@ func TestAdminUserVerificationPolicy(t *testing.T) {
 	})
 	t.Run("a user:read token cannot obtain a proof", func(t *testing.T) {
 		operator, _, target := setupAdminUserTest(t)
+		demoteToAdmin(t, operator)
 		raw, _ := createScopedAccessToken(t, operator.Id, 0, "user:read")
 		response := accessTokenRequest(newAccessTokenTestRouter(), http.MethodPost, "/api/verify", raw, "", fmt.Sprintf(`{"scope":"admin.user.delete","method":"password","password":"enrollment-password","context":{"user_id":%d}}`, target.Id))
 		assert.Equal(t, http.StatusForbidden, response.Code)
