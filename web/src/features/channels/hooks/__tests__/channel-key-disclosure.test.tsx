@@ -21,8 +21,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { SecureVerificationDialog } from '@/features/auth/secure-verification'
+import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
-
 import { useChannelKeyDisclosure } from '../use-channel-key-disclosure'
 
 function Harness(props: { open: boolean; channelId: number }) {
@@ -150,4 +150,28 @@ it('cancels a pending verification when the selected channel changes', async () 
   })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(post.mock.calls.map(([url]) => url)).toEqual(['/api/verify'])
+})
+
+it('reveals key directly without verification dialog for root user', async () => {
+  useAuthStore.setState({
+    auth: {
+      ...useAuthStore.getState().auth,
+      user: { id: 1, username: 'root', role: 100 },
+    },
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    data: { success: true, data: { key: 'ROOT_DIRECT_KEY' } },
+  })
+  const user = userEvent.setup()
+  render(<Harness open channelId={123} />)
+  await user.click(screen.getByRole('button', { name: 'Reveal' }))
+  await waitFor(() =>
+    expect(screen.getByLabelText('Channel key')).toHaveTextContent('ROOT_DIRECT_KEY')
+  )
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(post).toHaveBeenCalledWith(
+    '/api/channel/123/key',
+    undefined,
+    expect.anything()
+  )
 })

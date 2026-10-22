@@ -30,7 +30,7 @@ export function ApiKeysBaseUrl() {
 
   let addresses = items
   if (!addresses.length && serverAddress) {
-    addresses = [{ route: t('API Base URL'), url: serverAddress, description: '' }]
+    addresses = [{ route: t('API Base URL'), url: serverAddress, description: '', color: '' }]
   }
   if (!addresses.length) return null
 

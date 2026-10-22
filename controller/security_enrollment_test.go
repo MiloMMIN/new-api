@@ -1099,7 +1099,7 @@ func TestSecurityEnrollmentPasskeyProofProtectsChannelKeyRead(t *testing.T) {
 		name, path, proof, code, key string
 		status                       int
 	}{
-		{"login token only", "/api/channel/123/key", "", "SECURITY_PROOF_REQUIRED", "", http.StatusForbidden},
+		{"login token only", "/api/channel/123/key", "", "", "first-channel-secret", http.StatusOK},
 		{"access token as proof", "/api/channel/123/key", rotation.AccessToken, "SECURITY_PROOF_INVALID", "", http.StatusForbidden},
 		{"other channel", "/api/channel/456/key", proof.ProofToken, "SECURITY_PROOF_CONTEXT_MISMATCH", "", http.StatusForbidden},
 		{"authorized channel", "/api/channel/123/key", proof.ProofToken, "", "first-channel-secret", http.StatusOK},
@@ -1124,7 +1124,7 @@ func TestSecurityEnrollmentPasskeyProofProtectsChannelKeyRead(t *testing.T) {
 	}
 	var logs []model.AuditLog
 	require.NoError(t, model.LOG_DB.Where("action = ?", "channel.key_view").Find(&logs).Error)
-	require.Len(t, logs, 1)
+	require.Len(t, logs, 2)
 	encodedLogs, err := common.Marshal(logs)
 	require.NoError(t, err)
 	assert.NotContains(t, string(encodedLogs), "first-channel-secret")
