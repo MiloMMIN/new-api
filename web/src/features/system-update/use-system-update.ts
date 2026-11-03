@@ -48,6 +48,7 @@ import {
 
 export const SYSTEM_UPDATE_INTERVAL = 60 * 60 * 1000
 export const SYSTEM_UPDATE_QUERY_KEY = ['system-update'] as const
+export const UPSTREAM_TRACKED_VERSION = 'v1.0.0-rc.47'
 
 export function getUpdateErrorMessage(
   code: UpdateCheckErrorCode,
@@ -155,10 +156,15 @@ export function useSystemUpdate() {
       : version || undefined
   const release = query.data?.release ?? null
   const comparison = compareSystemVersions(currentVersion, release?.tag_name)
-  const hasUpdate = comparison === -1
-  // Dev/fork builds carry no comparable version; for those, any fetched
-  // release counts as pending until the administrator acknowledges it.
-  const upstreamPending = release !== null && (hasUpdate || comparison === null)
+  const isFarmVersion = Boolean(
+    currentVersion && /^farm[-_]/i.test(currentVersion)
+  )
+  const hasUpdate = isFarmVersion
+    ? compareSystemVersions(UPSTREAM_TRACKED_VERSION, release?.tag_name) === -1
+    : comparison === -1
+  const upstreamPending = isFarmVersion
+    ? release !== null && hasUpdate
+    : release !== null && (hasUpdate || comparison === null)
   const isIgnored = useSyncExternalStore(subscribeSystemUpdatePreferences, () =>
     Boolean(
       user &&
@@ -186,6 +192,7 @@ export function useSystemUpdate() {
 
   return {
     currentVersion,
+    isFarmVersion,
     release,
     comparison,
     hasUpdate,

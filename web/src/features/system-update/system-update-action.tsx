@@ -106,6 +106,10 @@ function AdminSystemUpdateAction(props: SystemUpdateActionProps) {
     </>
   )
   if (versionPresentation) {
+    const visibleLabel =
+      update.isFarmVersion && !update.shouldNotify
+        ? update.currentVersion
+        : versionStatusLabel
     triggerContent = (
       <>
         <HugeiconsIcon
@@ -119,10 +123,11 @@ function AdminSystemUpdateAction(props: SystemUpdateActionProps) {
         <span
           className={cn(
             'hidden max-w-32 truncate text-xs @min-[22rem]/system-brand:inline',
+            update.isFarmVersion && 'font-mono',
             update.shouldNotify && 'text-primary font-medium'
           )}
         >
-          {versionStatusLabel}
+          {visibleLabel}
         </span>
       </>
     )
