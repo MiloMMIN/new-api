@@ -418,7 +418,7 @@ type TransferAffQuotaRequest struct {
 
 func TransferAffQuota(c *gin.Context) {
 	if !common.AffiliateEnabled {
-		common.ApiErrorI18n(c, i18n.MsgFeatureDisabled)
+		common.ApiErrorT(c, "Affiliate feature is not enabled")
 		return
 	}
 	if !requirePaymentCompliance(c) {
@@ -451,7 +451,7 @@ func TransferAffQuota(c *gin.Context) {
 
 func GetAffCode(c *gin.Context) {
 	if !common.AffiliateEnabled {
-		common.ApiErrorI18n(c, i18n.MsgFeatureDisabled)
+		common.ApiErrorT(c, "Affiliate feature is not enabled")
 		return
 	}
 	id := c.GetInt("id")

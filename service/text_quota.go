@@ -442,7 +442,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 
 	if relayInfo.StreamStatus != nil && relayInfo.StreamStatus.ResponseFailed() {
 		summary.Quota = 0
-		extraContent = append(extraContent, "上游响应失败，本次不计费")
+		extraContent = append(extraContent, common.NewMessage("Upstream response failed; no quota charged"))
 	}
 
 	for _, item := range summary.ToolSurchargeItems {
