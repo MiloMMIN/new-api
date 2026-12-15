@@ -20,35 +20,53 @@ import { Globe } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
+import { useApiInfo } from '@/features/dashboard/hooks/use-status-data'
 import { useServerAddress } from '@/hooks/use-server-address'
 
 export function ApiKeysBaseUrl() {
   const { t } = useTranslation()
   const serverAddress = useServerAddress()
+  const { items } = useApiInfo()
 
-  if (!serverAddress) return null
+  let addresses = items
+  if (!addresses.length && serverAddress) {
+    addresses = [{ route: t('API Base URL'), url: serverAddress, description: '', color: '' }]
+  }
+  if (!addresses.length) return null
 
   return (
-    <div className='bg-muted/60 flex h-9 min-w-0 items-center gap-2 rounded-lg border px-2.5'>
-      <Globe
-        className='text-muted-foreground size-3.5 shrink-0'
-        aria-hidden='true'
-      />
-      <span className='text-muted-foreground shrink-0 text-xs'>
-        {t('API Base URL')}
-      </span>
-      <span className='max-w-55 truncate font-mono text-xs sm:max-w-75'>
-        {serverAddress}
-      </span>
-      <CopyButton
-        value={serverAddress}
-        variant='ghost'
-        size='icon'
-        className='size-6'
-        iconClassName='size-3.5'
-        tooltip={t('Copy base URL')}
-        aria-label={t('Copy base URL')}
-      />
+    <div className='flex flex-wrap items-center gap-2'>
+      {addresses.map((addr) => (
+        <div
+          key={addr.url}
+          className='bg-muted/60 flex h-9 min-w-0 items-center gap-2 rounded-lg border px-2.5'
+          title={addr.description || undefined}
+        >
+          <Globe
+            className='text-muted-foreground size-3.5 shrink-0'
+            aria-hidden='true'
+          />
+          <span className='text-muted-foreground shrink-0 text-xs font-medium'>
+            {addr.route || t('API Base URL')}
+          </span>
+          <span className='max-w-55 truncate font-mono text-xs sm:max-w-75'>
+            {addr.url}
+          </span>
+          <CopyButton
+            value={addr.url}
+            variant='ghost'
+            size='icon'
+            className='size-6'
+            iconClassName='size-3.5'
+            tooltip={t('Copy base URL')}
+            aria-label={
+              addresses.length > 1
+                ? `${t('Copy base URL')}: ${addr.url}`
+                : t('Copy base URL')
+            }
+          />
+        </div>
+      ))}
     </div>
   )
 }

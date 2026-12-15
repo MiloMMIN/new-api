@@ -110,7 +110,6 @@ func TestHourlySuccessSeriesWeightsSmallerBuckets(t *testing.T) {
 	assert.Equal(t, []SuccessRatePoint{{Ts: 3600, SuccessRate: 99.01}, {Ts: 7200, SuccessRate: 100}}, points)
 }
 
-<<<<<<< HEAD
 func TestCacheHitCounters(t *testing.T) {
 	bucket := &atomicBucket{}
 	bucket.add(Sample{Success: true, CacheHit: true})
@@ -123,7 +122,8 @@ func TestCacheHitCounters(t *testing.T) {
 	assert.Equal(t, 0.0, cacheHitRate(counters{requestCount: 4}))
 	assert.Equal(t, 50.0, cacheHitRate(counters{requestCount: 4, cacheHits: 2}))
 	assert.Equal(t, 66.67, math.Round(cacheHitRate(counters{requestCount: 3, cacheHits: 2})*100)/100)
-=======
+}
+
 // Terminal task sampling: success/failure counts, end-to-end latency, and
 // token throughput only for successful tasks that report tokens.
 func TestRecordTaskResultSamplesTerminalTasks(t *testing.T) {
@@ -163,7 +163,6 @@ func TestRecordTaskResultSamplesTerminalTasks(t *testing.T) {
 		outputTokens:   5000,
 		generationMs:   100000,
 	}, merged[bucketKey{model: "video-model", group: "a"}])
->>>>>>> upstream/main
 }
 
 // TEST_PERF_MYSQL_DSN / TEST_PERF_POSTGRES_DSN optionally run the aggregation

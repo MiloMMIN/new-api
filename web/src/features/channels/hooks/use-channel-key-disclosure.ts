@@ -21,10 +21,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { useSecureVerification } from '@/features/auth/secure-verification'
+import { USER_ROLE } from '@/features/users/constants'
 import { handleServerError } from '@/lib/handle-server-error'
 import { AuthOperationError } from '@/lib/secure-verification'
 import { createServerError } from '@/lib/server-error-message'
-
+import { useAuthStore } from '@/stores/auth-store'
 import { getChannelKey } from '../api'
 
 export function useChannelKeyDisclosure(
@@ -35,6 +36,8 @@ export function useChannelKeyDisclosure(
   const verification = useSecureVerification()
   const cancelVerification = verification.cancel
   const requestVerification = verification.requestVerification
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const isRoot = (currentUser?.role ?? 0) >= USER_ROLE.ROOT
   const [disclosedKey, setDisclosedKey] = useState<{
     channelId: number
     key: string
@@ -57,19 +60,23 @@ export function useChannelKeyDisclosure(
     const current = new AbortController()
     operation.current = current
     try {
-      const proof = await requestVerification({
-        scope: 'channel.key.read',
-        context: { channel_id: channelId },
-        title: t('Verify to view channel key'),
-        description: t(
-          'Use Passkey or 2FA to confirm your identity before revealing this channel key.'
-        ),
-      })
-      if (!proof || operation.current !== current) return
+      let proofToken: string | undefined
+      if (!isRoot) {
+        const proof = await requestVerification({
+          scope: 'channel.key.read',
+          context: { channel_id: channelId },
+          title: t('Verify to view channel key'),
+          description: t(
+            'Use Passkey or 2FA to confirm your identity before revealing this channel key.'
+          ),
+        })
+        if (!proof || operation.current !== current) return
+        proofToken = proof.proof_token
+      }
       setIsChannelKeyLoading(true)
       const res = await getChannelKey(
         channelId,
-        proof.proof_token,
+        proofToken,
         current.signal
       )
       if (operation.current !== current) return
@@ -88,7 +95,7 @@ export function useChannelKeyDisclosure(
         setIsChannelKeyLoading(false)
       }
     }
-  }, [channelId, open, requestVerification, t])
+  }, [channelId, isRoot, open, requestVerification, t])
 
   const channelKey =
     open && disclosedKey?.channelId === channelId ? disclosedKey.key : null

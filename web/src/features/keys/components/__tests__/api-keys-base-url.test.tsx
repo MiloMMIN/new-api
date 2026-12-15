@@ -77,3 +77,23 @@ it('falls back to the current origin when no server address is configured', asyn
   renderBaseUrl()
   expect(await screen.findByText(window.location.origin)).toBeInTheDocument()
 })
+
+it('shows multiple configured API addresses with their routes', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        api_info_enabled: true,
+        api_info: [
+          { route: '国内建议', url: 'https://apifarm.mouow.asia' },
+          { route: '国际建议', url: 'https://apifarm.mouya.qzz.io' },
+        ],
+      },
+    },
+  })
+  renderBaseUrl()
+  expect(await screen.findByText('https://apifarm.mouow.asia')).toBeInTheDocument()
+  expect(screen.getByText('国内建议')).toBeInTheDocument()
+  expect(screen.getByText('https://apifarm.mouya.qzz.io')).toBeInTheDocument()
+  expect(screen.getByText('国际建议')).toBeInTheDocument()
+})

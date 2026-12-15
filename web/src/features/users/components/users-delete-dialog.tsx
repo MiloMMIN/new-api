@@ -23,9 +23,10 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { handleServerError } from '@/lib/handle-server-error'
 import { AuthOperationError } from '@/lib/secure-verification'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { deleteUser } from '../api'
-import { ERROR_MESSAGES } from '../constants'
+import { ERROR_MESSAGES, USER_ROLE } from '../constants'
 import { getUserActionMessage } from '../lib'
 import { useUsers } from './users-provider'
 
@@ -39,6 +40,8 @@ export function UsersDeleteDialog() {
     requestVerification,
     verificationActive,
   } = useUsers()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const isRoot = (currentUser?.role ?? 0) >= USER_ROLE.ROOT
   const [isDeleting, setIsDeleting] = useState(false)
 
   const handleDelete = async () => {
@@ -46,17 +49,21 @@ export function UsersDeleteDialog() {
 
     setIsDeleting(true)
     try {
-      const proof = await requestVerification({
-        scope: 'admin.user.delete',
-        context: { user_id: currentRow.id },
-        title: t('Verify to delete user'),
-        description: t(
-          'Confirm your identity before permanently deleting the account {{username}}.',
-          { username: currentRow.username }
-        ),
-      })
-      if (!proof) return
-      const result = await deleteUser(currentRow.id, proof.proof_token)
+      let proofToken: string | undefined
+      if (!isRoot) {
+        const proof = await requestVerification({
+          scope: 'admin.user.delete',
+          context: { user_id: currentRow.id },
+          title: t('Verify to delete user'),
+          description: t(
+            'Confirm your identity before permanently deleting the account {{username}}.',
+            { username: currentRow.username }
+          ),
+        })
+        if (!proof) return
+        proofToken = proof.proof_token
+      }
+      const result = await deleteUser(currentRow.id, proofToken)
       if (result.success) {
         toast.success(t(getUserActionMessage('delete')))
         setOpen(null)
